@@ -2,12 +2,26 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { JsonDatabase } from './db.mjs';
+import { config, loadEnv } from './config.mjs';
 import { hashPassword, hashSecret, publicKey, uid, verifyPassword } from './auth.mjs';
 
-const db = new JsonDatabase(new URL('../data/openrouter-clone.json', import.meta.url).pathname);
+await loadEnv();
+const appConfig = config();
+const db = new JsonDatabase(appConfig.dataFile);
 await db.load();
+for (const provider of db.table('providers')) {
+  if (provider.id === 'openai' && appConfig.openaiApiKey) {
+    provider.apiKey = appConfig.openaiApiKey;
+    provider.enabled = true;
+  }
+  if (provider.id === 'anthropic' && appConfig.anthropicApiKey) {
+    provider.apiKey = appConfig.anthropicApiKey;
+    provider.enabled = true;
+  }
+}
+await db.save();
 
-const port = Number(process.env.PORT || 5173);
+const port = appConfig.port;
 const root = new URL('..', import.meta.url).pathname;
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 
@@ -91,7 +105,7 @@ async function api(req, res, path) {
     const user = { id: uid('usr'), email: body.email, passwordHash: hashPassword(body.password), createdAt: new Date().toISOString() };
     const token = uid('sess');
     db.table('users').push(user);
-    db.table('sessions').push({ token, userId: user.id, expiresAt: new Date(Date.now() + 86400_000).toISOString() });
+    db.table('sessions').push({ token, userId: user.id, expiresAt: new Date(Date.now() + appConfig.sessionTtlHours * 3600_000).toISOString() });
     await db.save();
     return send(res, 201, { token, user: { id: user.id, email: user.email } });
   }
@@ -100,7 +114,7 @@ async function api(req, res, path) {
     const user = db.table('users').find((item) => item.email === body.email);
     if (!user || !verifyPassword(body.password || '', user.passwordHash)) return send(res, 401, { error: 'Invalid login' });
     const token = uid('sess');
-    db.table('sessions').push({ token, userId: user.id, expiresAt: new Date(Date.now() + 86400_000).toISOString() });
+    db.table('sessions').push({ token, userId: user.id, expiresAt: new Date(Date.now() + appConfig.sessionTtlHours * 3600_000).toISOString() });
     await db.save();
     return send(res, 200, { token, user: { id: user.id, email: user.email } });
   }

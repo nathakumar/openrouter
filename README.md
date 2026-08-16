@@ -17,6 +17,16 @@ npm run dev
 
 Open <http://localhost:5173>, register a local account, add providers/models, create a site API key, and test the chat playground.
 
+
+## Environment variables
+
+Copy `.env.example` to `.env` and adjust values as needed:
+
+- `PORT` controls the local HTTP server port.
+- `DATA_FILE` controls where JSON persistence is stored.
+- `SESSION_TTL_HOURS` controls login session lifetime.
+- `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` optionally pre-connect and enable the default providers.
+
 ## Checks and build
 
 ```bash
